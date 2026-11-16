@@ -51,6 +51,8 @@ int main(int argc, char **argv) {
 #define main user_main
 
 typedef std::function<void(int, int)> chunkfunc_t;
+
+//stores the range and function assigned to each thread
 typedef struct {
   int low;               
   int high;                 
@@ -62,12 +64,14 @@ static void smErrorReport(const char *where, int err) {
   exit(EXIT_FAILURE);
 }
 
+//return the current time in millisec
 static double current_time_ms() {
   struct timespec ts;
   if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) smErrorReport("clock_gettime", errno);
   return ts.tv_sec * 1000.0 + ts.tv_nsec / 1.0e6;
 }
 
+//execute the assigned work for a thread
 static void *thread_worker(void *ptr) {
   threadargs_t *args = (threadargs_t *)ptr;
   (*args->body)(args->low, args->high);
@@ -76,20 +80,18 @@ static void *thread_worker(void *ptr) {
 
 static bool sm_isvalid(int low, int high, int numThreads, const char *api) {
   if (numThreads < 1) {
-    fprintf(stderr, "SimpleMultithreader error in %s: numThreads must be >= 1 (got %d)\n",
-            api, numThreads);
+    fprintf(stderr, "SimpleMultithreader error in %s: numThreads must be >= 1 (got %d)\n", api, numThreads);
     exit(EXIT_FAILURE);
   }
   return low < high;
 }
 
-static void run_parallel(int low, int high, int numThreads,
-                         const chunkfunc_t &body, const char *api) {
+static void run_parallel(int low, int high, int numThreads, const chunkfunc_t &body, const char *api) {
   double t_start = current_time_ms();
-
   int total = high - low;
-
   int nthreads = numThreads;
+
+  //work div among diff thread
   int chunk_size = total / nthreads;   
   int remainder = total % nthreads;  
 
@@ -97,6 +99,7 @@ static void run_parallel(int low, int high, int numThreads,
   threadargs_t *args = new threadargs_t[nthreads];
 
   int current_start = low;
+
   for (int t = 0; t < nthreads; t++) {
     int len = chunk_size + (t < remainder ? 1 : 0);
     args[t].low = current_start;
@@ -105,6 +108,7 @@ static void run_parallel(int low, int high, int numThreads,
     current_start += len;
   }
 
+  //create thread to execute their assigned ranges
   for (int t = 1; t < nthreads; t++) {
     int rc = pthread_create(&tids[t], NULL, thread_worker, &args[t]);
     if (rc != 0) smErrorReport("pthread_create", rc);
@@ -112,6 +116,7 @@ static void run_parallel(int low, int high, int numThreads,
 
   body(args[0].low, args[0].high);
 
+  //main thread to wait until all return
   for (int t = 1; t < nthreads; t++) {
     int rc = pthread_join(tids[t], NULL);
     if (rc != 0) smErrorReport("pthread_join", rc);
@@ -128,8 +133,7 @@ static void run_parallel(int low, int high, int numThreads,
 
 void parallel_for(int low, int high, std::function<void(int)> &&lambda, int numThreads) {
   if (!sm_isvalid(low, high, numThreads, "parallel_for(1D)")) {
-    printf("[SimpleMultithreader] parallel_for(1D) with %d thread(s) took 0.000 ms (empty range)\n",
-           numThreads);
+    printf("[SimpleMultithreader] parallel_for(1D) with %d thread(s) took 0.000 ms (empty range)\n",numThreads);
     return;
   }
   chunkfunc_t body = [&lambda](int low, int high) {
@@ -141,8 +145,7 @@ void parallel_for(int low, int high, std::function<void(int)> &&lambda, int numT
 void parallel_for(int low1, int high1, int low2, int high2,
                   std::function<void(int, int)> &&lambda, int numThreads) {
   if (!sm_isvalid(low1, high1, numThreads, "parallel_for(2D)") || low2 >= high2) {
-    printf("[SimpleMultithreader] parallel_for(2D) with %d thread(s) took 0.000 ms (empty range)\n",
-           numThreads);
+    printf("[SimpleMultithreader] parallel_for(2D) with %d thread(s) took 0.000 ms (empty range)\n",numThreads);
     return;
   }
   chunkfunc_t body = [&lambda, low2, high2](int low, int high) {
