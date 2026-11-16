@@ -60,7 +60,7 @@ typedef struct {
 } threadargs_t;
 
 static void smErrorReport(const char *where, int err) {
-  fprintf(stderr, "SimpleMultithreader error in %s: %s\n", where, strerror(err));
+  fprintf(stderr, "Error: %s failed (%s)\n", where, strerror(err));
   exit(EXIT_FAILURE);
 }
 
@@ -80,7 +80,7 @@ static void *thread_worker(void *ptr) {
 
 static bool sm_isvalid(int low, int high, int numThreads, const char *api) {
   if (numThreads < 1) {
-    fprintf(stderr, "SimpleMultithreader error in %s: numThreads must be >= 1 (got %d)\n", api, numThreads);
+    fprintf(stderr, "Error in %s: need at least 1 thread, but got %d\n", api, numThreads);
     exit(EXIT_FAILURE);
   }
   return low < high;
@@ -126,14 +126,14 @@ static void run_parallel(int low, int high, int numThreads, const chunkfunc_t &b
   delete[] args;
 
   double t_end = current_time_ms();
-  printf("[SimpleMultithreader] %s with %d thread(s) took %.3f ms\n",
-         api, numThreads, t_end - t_start);
+  printf("Time taken by %s using %d %s: %.2f ms\n",
+         api, numThreads, numThreads == 1 ? "thread" : "threads", t_end - t_start);
 }
 
 
 void parallel_for(int low, int high, std::function<void(int)> &&lambda, int numThreads) {
   if (!sm_isvalid(low, high, numThreads, "parallel_for(1D)")) {
-    printf("[SimpleMultithreader] parallel_for(1D) with %d thread(s) took 0.000 ms (empty range)\n",numThreads);
+    printf("parallel_for (1D) got an empty range, nothing to do\n");
     return;
   }
   chunkfunc_t body = [&lambda](int low, int high) {
@@ -145,7 +145,7 @@ void parallel_for(int low, int high, std::function<void(int)> &&lambda, int numT
 void parallel_for(int low1, int high1, int low2, int high2,
                   std::function<void(int, int)> &&lambda, int numThreads) {
   if (!sm_isvalid(low1, high1, numThreads, "parallel_for(2D)") || low2 >= high2) {
-    printf("[SimpleMultithreader] parallel_for(2D) with %d thread(s) took 0.000 ms (empty range)\n",numThreads);
+    printf("parallel_for (2D) got an empty range, nothing to do\n");
     return;
   }
   chunkfunc_t body = [&lambda, low2, high2](int low, int high) {
